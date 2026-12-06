@@ -1,0 +1,23 @@
+seq,t_rel_event,rule_label,human_label,agree,note
+R_04_medium,186,unexplained,exposure (saturated sky)+rotation 82dps,0,below thresholds
+R_08_hard,328,exposure_change,exposure_change,1,dark facade->bright sky
+R_08_hard,152,rapid_rotation,rapid_rotation+low_texture,1,sky-dominant; low-texture rule suppressed when rotating
+R_08_hard,414,rapid_rotation;exposure_change,rapid_rotation+self-body,1,wearer hand/foot visible when pitching down
+R_08_hard,228,rapid_rotation;exposure_change,rapid_rotation+self-body,1,wearer hand with coin visible
+R_08_hard,174,low_texture,low_texture,1,dark road + sky
+R_08_hard,300,rapid_rotation;exposure_change,rapid_rotation+self-body,1,looking down; wearer foot/hand
+R_02_easy,8,unexplained,unexplained,1,rich texture slow motion
+R_04_medium,143,unexplained,rotation 107dps / blur 2.3px,0,just below thresholds
+R_02_easy,0,exposure_change,?,,near sequence start (undetermined)
+R_02_easy,10,unexplained,unexplained,1,rich texture
+R_04_medium,0,exposure_change,?,,near sequence start (undetermined)
+R_04_medium,184,unexplained,unexplained,1,sky/foliage
+R_02_easy,1,exposure_change,?,,near sequence start (undetermined)
+R_04_medium,148,exposure_change,dynamic (pedestrians close),0,2 Hz YOLO missed close pedestrians
+R_04_medium,12,exposure_change,exposure_change,1,bright sky + pillars
+R_01_easy,19,low_texture;exposure_change,low_texture+exposure_change,1,dark passage to bright door
+R_01_easy,41,unexplained,unexplained,1,rich texture
+R_01_easy,0,unexplained,?,,undetermined
+R_01_easy,91,unexplained,unexplained,1,close-range clutter
+R_01_easy,21,exposure_change,exposure_change,1,corridor exit
+R_01_easy,11,unexplained,unexplained,1,rich texture

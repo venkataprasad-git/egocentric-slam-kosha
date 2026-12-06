@@ -1,0 +1,4 @@
+FROM egoslam_openvins:v2.7
+COPY patch /patch
+RUN cp /patch/run_lamaria.cpp /catkin_ws/src/open_vins/ov_msckf/src/ && python3 /patch/apply_patch.py /catkin_ws/src/open_vins && \
+    . /opt/ros/noetic/setup.sh && cd /catkin_ws && catkin build -j16 ov_msckf

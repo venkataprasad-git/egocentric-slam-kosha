@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.gpu.lock
+results/log_*.txt
+results/traj/_old/
+scripts/watch.sh

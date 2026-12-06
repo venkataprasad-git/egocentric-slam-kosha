@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egocentric SLAM Diagnosis</title>
+<style>
+  :root { --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --rule:#e4e3df; --accent:#2a78d6; --surface:#fcfcfb; }
+  @page { size: A4; margin: 11mm 12mm 10mm 12mm; }
+  * { box-sizing: border-box; }
+  body { background: var(--surface); color: var(--ink); font: 8.4pt/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif; margin: 0; }
+  main { max-width: 186mm; margin: 0 auto; }
+  h1 { font-size: 14.5pt; margin: 0 0 1mm; letter-spacing: -0.01em; }
+  .sub { color: var(--ink2); margin: 0 0 3mm; font-size: 8.4pt; }
+  h2 { font-size: 10.4pt; margin: 3.2mm 0 1.2mm; padding-top: 1.4mm; border-top: 1px solid var(--rule); }
+  h3 { font-size: 8.9pt; margin: 2mm 0 0.6mm; }
+  p { margin: 0 0 1.5mm; }
+  ul { margin: 0 0 1.5mm 4mm; padding: 0; }
+  li { margin: 0 0 0.6mm; }
+  b { font-weight: 650; }
+  .fig { margin: 1.5mm 0 2mm; }
+  .fig img { width: 100%; display: block; }
+  .cap { color: var(--ink2); font-size: 7.3pt; margin-top: 0.8mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: start; }
+  table { border-collapse: collapse; width: 100%; font-size: 7.3pt; margin: 1mm 0 2mm; }
+  th, td { padding: 0.7mm 1.4mm; border-bottom: 1px solid var(--rule); text-align: right; }
+  th { color: var(--ink2); font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  .k { color: var(--accent); font-weight: 650; }
+  .note { color: var(--ink2); font-size: 7.3pt; }
+  .pb { break-before: page; }
+  code { font-size: 7.6pt; }
+</style>
+</head>
+<body><main>
+
+<h1>Egocentric SLAM on LaMAria and Human-1M: diagnose, fix one thing, validate without GT</h1>
+<p class="sub">Systems: OpenVINS v2.7 multi-camera VIO (patched, causal, filter) and DROID-SLAM (learned dense VO, non-causal global BA). LaMAria: 7 training sequences (R_01/02/04/05/08/11, low-light sequence_4_11), 3 seeds per setting (2 on long ones, 5 for the key night test). Human-1M: 29 clips, 4 vendors, 8 environment types. Every number below regenerates from <code>results/*.csv</code>. Supplementary videos (camera views with masks, growing trajectories, confidence over time): <code>report/videos/</code>.</p>
+
+<h2>1. Diagnosis: where and why existing systems fail</h2>
+<p><b>Setup checks that would otherwise masquerade as failures.</b> (i) The controlled-set pGT (R_01–R_10) is expressed in the <i>IMU</i> frame, not the left camera as documented for CP sequences — with the wrong frame every system shows 7°/s "rotation drift"; we verified the frame per sequence.  (ii) Our evaluator reproduces the official evo ATE on the demo to 4 decimals (0.7390 m).</p>
+
+<p><b>Method.</b> SLAM-independent difficulty signals per frame (gyro rotated into each camera → predicted inter-frame shift and predicted blur = f·|ω|·exposure, measured sharpness, FAST texture, exposure/gain/temperature, accel excitation, YOLO movable-object fraction). Error is cut into 1-s segments and measured three ways: with the global Sim3 scale, with a <i>local</i> scale fitted on the surrounding 10 s (removes slow scale drift), and metric (VIO). An <i>event</i> is a segment whose locally-rescaled error exceeds 3× the run median; written rules assign causes (multi-label, plus "unexplained"). A hand audit of 22 fresh events agreed with the rules on <b>15/18</b> judgeable events (83%); misses were close pedestrians missed by 2 Hz detection and turns just under the 150°/s threshold.</p>
+
+<div class="fig"><img style="width:72%;margin:0 auto" src="figs/fig2_error_budget.png" alt="Error budget stacked bars"><div class="cap"><b>Fig. 1 — Error budget.</b> Share of accumulated 1-s drift (mean over seeds). Slow scale drift = global-scale error minus locally-rescaled error. Discrete events explain little; drift is continuous.</div></div>
+
+<p><b>Finding 1 — error is continuous drift, not failure events.</b> For DROID (mono) <span class="k">69–93%</span> of accumulated drift is slow scale drift on every sequence except R_01; local accuracy stays excellent (0.4–1.1% of path over 10 s windows). For OpenVINS, 58–82% is non-event background drift and its metric scale is biased by 3–10% (Sim3 vs SE3 ATE: e.g. R_02 0.8 m vs 4.8 m), in line with the 6–7% the LaMAria paper reports. Event-type causes together are &lt;20% except at night.</p>
+
+<div class="two">
+<div class="fig"><img src="figs/fig4_dose_response.png" alt="Dose-response per angular-speed band"><div class="cap"><b>Fig. 2 — Rotation dose-response</b> (OpenVINS, L-I…III, 3 seeds, ±1 sd). Halving the frame rate cuts KLT survival in &gt;120°/s turns from 0.87 to 0.67, yet per-segment drift does not rise. Prior and base curves coincide.</div></div>
+<div class="fig"><img src="figs/fig1_timeline_R_08_hard.png" alt="R_08 timeline"><div class="cap"><b>Fig. 3 — R_08 (Level III).</b> Turns up to 380°/s and blur up to 6.5 px occur in the first 60 s, where error is lowest; events cluster after 280 s.</div></div>
+</div>
+
+<div class="fig"><img src="figs/fig3_failures.png" alt="Failure-case frames, one per cause"><div class="cap"><b>Fig. 4 — Failure-case frames, one per cause</b> (largest-error 1-s event per rule; FAST corners blue; values = rule triggers). The R_08 exposure-change frame is the 16 m DROID spike at 50 s in Fig. 3. More: <code>figs/fig3_contact_sheet.png</code>.</div></div>
+
+<p><b>Hypotheses.</b></p>
+<ul>
+<li><b>H1 (fast head turns dominate) — rejected for daytime.</b> Per-segment drift falls in fast bands (Fig. 2); on R_08 (726 s, 40% of seconds above 120°/s) error is lowest during the fastest turns (Fig. 3). Halving the frame rate degrades tracking but <i>improves</i> OpenVINS ATE (R_08: 3.5±0.4 m vs 5.9±0.9 m): with a fixed 11-clone window, 10 FPS doubles the window span and the triangulation parallax. The limiting factor is window parallax, not lost tracks. <b>At night the mechanism is blur</b> (exposure pinned at 14 ms: predicted blur median 2.6 px, p99 12 px vs &lt;0.3 px by day; predicted blur anti-correlates with measured sharpness, ρ = −0.27…−0.48 within brightness quintiles) — and that is where every baseline run diverged (§2).</li>
+<li><b>H2 (scale drifts during steady walking) — not supported for VIO.</b> OpenVINS' scale error is a persistent offset (window scale 0.87–0.97 throughout R_02); correlations with accel excitation flip sign between seeds. For mono DROID scale drift is the dominant error (Finding 1), as expected without an IMU.</li>
+<li><b>H3 (temperature-driven calibration drift) — rejected as stated, with a twist.</b> On R_08 the device warms 17→24.5 °C in 4 min then stays flat, while OpenVINS' 1-s error doubles <i>after</i> 280 s (0.026→0.049 m) — but only with online calibration on; frozen factory calibration stays flat (0.029→0.031 m). The late drift is the online calibration wandering, not the hardware. This is not universal: on R_11 freezing calibration lowers the CP score from 80 to 62. Factory-rectifying the IMU (accel bias 0.52 m/s²) changes nothing — OpenVINS estimates that bias online.</li>
+<li><b>H4 (moving objects matter only when they fill the view) — consistent.</b> Movable-object pixels exceed 30% in &lt;2% of seconds; their budget share is ≤2%. The 2 Hz detector misses close passers-by (audit), so this is a lower bound. More relevant to Kosha: on R_08 the <i>wearer's own hands/feet</i> enter the view whenever the head pitches down.</li>
+<li><b>H5 (missing loop closure causes the long-range error) — only where routes revisit, and only while drift is small.</b> From the pGT, only R_01 (44% of seconds within 5 m of a place passed ≥30 s earlier) and R_05 (26%) revisit; the other five routes are open, so loop closure cannot be their failure cause. Test: displacement error per path for pose pairs ≥50 m of walking apart, revisits (&lt;5 m in pGT) vs controls (&gt;20 m); and a causal toggle — DROID poses from the <i>same run</i> before and after its global BA, its only loop-closing step.<table><tr><th>DROID mono, seed 0</th><th>revisits</th><th>ATE before → after global BA</th><th>revisit / control error, 100–200 m</th></tr><tr><td>R_01 (loop route)</td><td>44%</td><td><b>0.93 → 0.041 m</b></td><td>1.92 / 2.21% → <b>0.01 / 0.12%</b></td></tr><tr><td>R_05 (loop route, long)</td><td>26%</td><td>27.5 → 27.6 m</td><td>19.3 / 22.9% → 19.4 / 22.9%</td></tr><tr><td>R_02, R_04 (no revisits: controls)</td><td>0%</td><td>1.63 → 1.65 m, 3.04 → 3.00 m</td><td>— / 1.95% → — / 1.90%</td></tr></table>On R_01 global BA closes the loop (ATE 23× lower); on the controls it changes nothing, so the gain is loop closure, not smoothing. On R_05 it does nothing: by the first revisit DROID has drifted 20–40 m and it links only keyframes whose <i>current</i> poses are close — no place recognition (R_05 also used the long-sequence memory settings). OpenVINS (no loop closure): revisit ≈ control everywhere (ratio 0.9–1.2). Hour-long Kosha sessions revisit rooms constantly, so place recognition is a real gap (§4).</li>
+</ul>
+<p class="note">Visual-only vs VIO: on Level III DROID mono keeps 1.1% local drift but its ATE is 55 m (scale CV 0.51) vs 3.5–6 m for OpenVINS; the IMU's contribution on LaMAria is metric scale, not local tracking.</p>
+
+<h2>2. The idea: mask what moves with the head (and what did not work)</h2>
+<p><b>Choice.</b> The budget leaves little room for a daytime rotation fix, so we pre-registered the fallback: on Kosha-style capture the <i>wearer's own body</i> is in view almost all the time — person segmentation (YOLO11-seg) covers <span class="k">8–31%</span> of pixels on Human-1M (10th–90th percentile over 29 clips; mean <span id="nvmask">19%</span>, up to 63%), against 1–4% for vendor hand-keypoint hulls. Those pixels move with the head and pull visual odometry toward "no motion". The method: per-frame masks = person segmentation ∪ dilated hand hulls, applied to DROID by zeroing the update operator's confidence weights wherever an edge's source pixels are masked (DROID has no mask input). It runs unchanged on LaMAria (mono) and Human-1M (stereo).</p>
+
+<p><b>Fair test on LaMAria (semi-synthetic, clearly labelled).</b> LaMAria's side cameras rarely see the wearer, so we paste <i>real</i> egocentric body pixels (segmented from Human-1M, keeping their non-rigid motion) at a fixed image location with 10/20/26% coverage, brightness-matched. Four arms per case isolate the effects: clean · body · body+mask · clean+mask (cost of hiding those pixels). R_04 is the tuning sequence; R_01 and R_08 are reported.</p>
+
+<table>
+<tr><th>R_04 (tuning), 20% body</th><th>local drift %</th><th>rot. drift °/s</th><th>scale CV</th><th>Sim3 ATE m</th></tr>
+<tr><td>clean</td><td>0.47</td><td>0.10</td><td>0.09</td><td>3.3</td></tr>
+<tr><td>body, no mask</td><td>40.3</td><td>0.66</td><td>1.44</td><td>34.5</td></tr>
+<tr><td><b>body + mask</b></td><td><b>0.96</b></td><td><b>0.125</b></td><td>0.33</td><td>16.9</td></tr>
+<tr><td>clean + same mask (cost of masking)</td><td>0.61</td><td>0.115</td><td>0.16</td><td>8.4</td></tr>
+<tr><td>body + strict mask / +31 px dilation</td><td>0.94 / 1.12</td><td>0.124 / 0.137</td><td>0.31 / 0.37</td><td>16.5 / 17.7</td></tr>
+<tr><td>R_08 (Level III), 20%: clean / body / body+mask / clean+mask</td><td>1.08 / 76.4 / 4.0 / 2.0</td><td>0.27 / 30.1 / 0.42 / 0.34</td><td>0.51 / 1.70 / 0.56 / 0.52</td><td>55 / 134 / 49 / 88</td></tr>
+</table>
+<p>Masking removes <b>~98% of the local-drift damage</b> (40.3%→0.96%) and restores rotation accuracy; of the remaining gap to clean, about 30% is the unavoidable cost of hiding the lower image (near ground constrains mono scale) and 70% persists through stricter masks, wider masks and (on R_01) inpainting the masked pixels before the network — so it is not leakage at mask edges. On R_01 at 20% the ATE drops 6.6→1.0 m; at 10% the body hurts mostly through scale and masking does not recover it (ATE 0.75 vs 1.19 m, single seed — the noisiest metric for mono). <b>Honest summary:</b> masking is necessary — without it head-fixed content is catastrophic — but weight masking alone does not fully neutralise it in a learned dense system.</p>
+
+<div class="fig"><img style="width:70%;margin:0 auto" src="figs/fig5_masking.png" alt="Masking results"><div class="cap"><b>Fig. 5 — Wearer-body masking on LaMAria with pasted body content</b> (DROID mono, log scale). Masking recovers most of the local accuracy at 20% coverage; at 10% a residual remains, mostly in scale.</div></div>
+
+<p><b>Negative ablation: the default rotation idea (Option A) in OpenVINS.</b> OpenVINS v2.7 seeds KLT with zero motion; we patched it to warp features by K·R·K⁻¹ from the bias-corrected gyro, and to gate new detections in frames with predicted blur &gt; 3 px. In daylight it changes nothing measurable (KLT survival in &gt;120°/s turns 0.8612 vs 0.8613; ATE differences appear equally in calm bands → seed noise). <b>At night it is the only thing that kept the filter alive:</b></p>
+<table>
+<tr><th>sequence_4_11 (night), 5 seeds each</th><th>base</th><th>blur gate</th><th>gyro prior</th><th>prior + blur gate</th></tr>
+<tr><td>runs not diverged (scale &gt; 0.5)</td><td>0/5</td><td>0/5</td><td>2/5</td><td><b>3/5</b></td></tr>
+<tr><td>Sim3 ATE of survivors (m) · CP score</td><td>—</td><td>—</td><td>5.3, 4.3</td><td>4.4, 7.3, 4.4 · 37–40</td></tr>
+</table>
+<p class="note">One-sided Fisher vs base: p = 0.083 (prior+gate), 0.22 (prior). Suggestive, not significant at n = 5; the prior is the active ingredient. All baseline, frozen-calibration and 10 FPS runs diverge (scale → 0).</p>
+
+<h2>3. Unlabelled data: Human-1M</h2>
+<p id="nv-intro"><b>Setup.</b> 29 clips (4 vendors: ee4c, 2231, d0d4, dc27; 21 stereo, 8 mono; 8 environment types), 45–85 s each, no IMU. Calibration is the first failure: ee4c ships a pre-rectified K with non-square pixels; 2231 ships an unnamed fisheye model (we rectify it as equidistant, and on 3 clips the vertical disparity after rectification stays &gt;1 px — c10 reaches 33 px); d0d4 and dc27 ship no intrinsics at all (AnyCalib single-image estimates, pooled per rig). DROID runs stereo per clip three ways: forward with hand-only masks (<i>nv_hand</i>), forward with body+hand masks (<i>nv_full</i>) and reversed (<i>nv_full_rev</i>); a mono run on 6 clips. <b>Three GT-free checks, all per clip:</b> (1) <i>self-consistency</i> — forward vs reversed run: median 1-s rotation disagreement 0.07° (ee4c) and 0.08° (d0d4) against 1.0° (2231) and 0.74° (dc27); (2) <i>cross-method</i> — vs the vendor trajectory: 0.42° / 0.71° / 2.9° / 1.1° in the same order, with shape RMSE of a few mm after Sim3 on ee4c/d0d4; (3) <i>metric scale</i> — stereo depth at projected vendor hand joints vs the vendor hand depth: ratio 0.90–0.98 (ee4c), 1.03–1.14 (d0d4), 0.70–0.81 (2231, i.e. the rectified 2231 baseline/focal is wrong by ~25%). Masking the body matters little here: nv_full vs nv_hand agree to 0.04° on ee4c (where the body covers ~14%) but differ by 0.9° and in scale by 14% on 2231, where masks are largest.</p>
+<div class="fig"><img src="figs/fig6_confidence.png" alt="Confidence score"><div class="cap"><b>Fig. 6 — Confidence score.</b> (a) LaMAria leave-one-sequence-out ROC of the 10-s window score (bad = local drift &gt; 5% of distance). (b) Human-1M: fraction of 10-s windows the score keeps, per clip, coloured by vendor. (c) Mean p(bad) under injected corruption on c06 (ee4c) and c11 (2231), level 0 = clean.</div></div>
+<p id="nv-body"><b>Score.</b> Logistic regression on 8 GT-free window features (forward/backward rotation and translation disagreement, DROID confidence mean/min, keyframe rate, 95th-percentile angular speed), trained on LaMAria where local drift is known: <span class="k">LOSO AUROC 0.97</span> (606 windows, 52 bad); adding cross-method (OpenVINS) features is <i>worse</i> out of sequence (0.87), so the deployed model uses DROID-only features. Output per clip: kept-window fraction, worst window, and reason codes (the two largest feature contributions plus the rule flags). On Human-1M it keeps 365 of 389 windows. All ee4c and d0d4 clips are kept in full (mean p 0.03–0.04); the rejected windows concentrate in 2231 (mean kept 83%; c08 38%, c13/c14 75%, c10 80%) and one dc27 clip (c26, 63%) — the same clips that fail checks (1)–(3) and carry calibration flags. <b>What it does not catch (honest limits).</b> (i) Injected corruption: only strong blur (σ = 3 px) moves the score (c06: 0.035 → 0.092); 20–40% frame drops, a 2–5% focal error and a 1–3 frame stereo offset barely change it, because DROID absorbs them consistently in both directions — consistency is not correctness. (ii) On LaMAria with pasted body content the score flags only 12% of windows that are truly bad (57%), though its mean still ranks the arms correctly (0.005 / 0.039 / 0.233). (iii) Absolute scale vs the vendor trajectory is off by a near-constant per-vendor factor (DROID path ×0.59 ± 0.05 on ee4c, ×1.6 on d0d4) while shapes agree to millimetres; since our stereo agrees with the vendor hand depth to within 6–10% on those rigs, this points to a convention or scale difference in the vendor poses and cannot be resolved without GT. (iv) A hand-reprojection test (world-frame wrist speed vs head angular speed) favours vendor poses on 21/27 clips and correlates only weakly with our score (ρ = 0.28, p = 0.16), so it is not used. For scale-up, the score is a <i>filter for gross failures</i> (calibration, tracking loss) plus rule flags for things it is blind to, not a certificate of metric accuracy.</p>
+
+<h2>4. Scale: 100K+ hours</h2>
+<p><b>Measured throughput</b> (RTX 5090 laptop GPU, 24 cores; per hour of 15–20 fps video):</p>
+<table>
+<tr><th>stage</th><th>measured</th><th>per video-hour</th><th>tier</th></tr>
+<tr><td>decode + undistort/rectify (CPU now; NVDEC in production)</td><td>~0.1× real time</td><td>0.1 CPU-h</td><td>all</td></tr>
+<tr><td>difficulty signals (IMU rigs) / stereo + calibration check</td><td>0.15× real time</td><td>0.15 CPU-h</td><td>all</td></tr>
+<tr><td>wearer/people masks, YOLO11m-seg (batch 16)</td><td>178 fps on a shared GPU</td><td>0.08 GPU-h</td><td>all</td></tr>
+<tr><td>DROID stereo/mono VO + global BA (15 fps, 384×512)</td><td>1.0–1.1× real time</td><td>1.0 GPU-h</td><td>all</td></tr>
+<tr><td>reverse run for forward/backward consistency</td><td>same</td><td>1.0 GPU-h</td><td>all (see below)</td></tr>
+<tr><td>VIO (OpenVINS) where an IMU exists</td><td>0.15× real time, 4 threads</td><td>0.6 CPU-h</td><td>all IMU rigs</td></tr>
+<tr><td>re-runs with fixes (calibration refit, masks, smaller window)</td><td>≈ 2× the base cost</td><td>2.2 GPU-h</td><td>flagged only</td></tr>
+</table>
+<p><b>Cost model</b> (cloud L4/A10-class GPU ≈ $0.8/h, CPU core ≈ $0.04/h; a datacenter GPU is roughly 1–1.5× this laptop part): base pass ≈ 2.1 GPU-h + 1 CPU-h ≈ <b>$1.7 per video-hour</b>; with ~25% of clips flagged and re-processed (+2.2 GPU-h each), ≈ <b>$2.1/h → ≈ $210K for 100K hours</b>, ~210K GPU-hours (≈ 3 weeks on 400 GPUs). The forward/backward run doubles the GPU cost; the obvious economy is to run the reverse pass at half frame rate or only on windows the cheap signals already doubt — the LaMAria score loses little without it only if the cross-checks are trustworthy (§3), so we would keep it until a cheaper consistency check matches its AUROC. Storage: 100K h of 1080p H.264 is 0.2–0.4 PB; keep compute next to it, decode on GPU, never store frames (our disk filled twice with 1–2 h of frames).</p>
+<p><b>What breaks first, in order</b> (all observed at 29-clip scale already):</p>
+<ul>
+<li><b>Calibration metadata.</b> 2 of 4 vendors ship no intrinsics; one ships a non-square-pixel K that only its own hand pipeline matches; one ships an unspecified fisheye model; one clip's stereo rectification is off by 33 px; one rig's stereo scale disagrees with its own hand depths by 20–30%. At 100K hours this is the dominant source of silently wrong metric data. Self-calibration from single images varies ±8% per clip and must be pooled per rig.</li>
+<li><b>Silent confidence misses.</b> Forward/backward consistency cannot see biases that act the same in both directions (head-fixed content: 57% of windows truly bad, 12% flagged). They need dedicated detectors and a human-reviewed sample per batch.</li>
+<li><b>Memory of global optimisation.</b> DROID's global BA ran out of 24 GB beyond ~5.5K frames (≈ 5 min at 20 fps); we had to subsample and coarsen. Hour-long sessions need overlapping submaps and pose-graph merging.</li>
+<li><b>Orchestration.</b> Shared-GPU contention caused out-of-memory failures our first scripts hid; every stage needs idempotent outputs, explicit failure states and provenance.</li>
+</ul>
+<p><b>What we would build next.</b> (1) A per-rig calibration service (self-calibration + stereo/hand/vendor checks per batch). (2) Head-fixed content handled inside the estimator, not only as weight masks, and a confidence model trained on synthetic corruptions. (3) Place recognition and multi-session maps per site (§1 H5: DROID misses drifted revisits): relocalising against it gives loop closure, scale and a GT-like reference. (4) A triage UI whose reviewer labels retrain the score per vendor. (5) The night gyro-prior + blur gate for IMU rigs, on more low-light data.</p>
+
+</main></body></html>

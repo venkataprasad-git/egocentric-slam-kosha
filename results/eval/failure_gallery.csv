@@ -1,0 +1,7 @@
+cause,seq,method,t_rel,e_loc
+rapid rotation,R_11_5cp,droid_mono,303.5000000000001,1.499015292728648
+motion blur (night),sequence_4_11,openvins_base,235.29999999999927,2.1506718072136946
+exposure change,R_08_hard,droid_mono,50.00000001199999,3.5552951290666712
+low texture,R_05_medium,droid_mono,269.00000002499996,0.23073003006766205
+dynamic content,sequence_4_11,droid_mono,1065.3999999999996,3.5696483688841867
+tracking starved,R_11_5cp,openvins_base,248.5000000000001,0.145171505529705

@@ -1,0 +1,9 @@
+{
+ "imu_rate_hz":1001.6898507783,
+ "imu_gaps_gt2ms":0.0,
+ "imu_max_gap_ms":1.076013,
+ "gyro_max_dps":229.7973706248,
+ "accel_max":22.4216995239,
+ "gyro_sat":0.0,
+ "accel_sat":0.0
+}
